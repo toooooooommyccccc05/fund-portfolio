@@ -42,6 +42,11 @@ USER_AGENT = (
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
+# 資料閘門與網頁：與上一次同範圍的資料相比，超過比例就不採用新資料，網站保留上一版並開 Issue 通知
+MAX_DROP_PERCENT = 10     # 基金檔數、配置總筆數減少，或配置／參考指標／持股變空白的基金，超過這個比例
+MAX_AGE_DAYS = 10         # 超過幾天沒更新，網頁上方顯示紅色提醒（每週更新一次）
+KEEP_RUNS = 26            # 歷史版本保留幾次（每週一次，約半年）
+
 # 輸出
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 STATE_DIR_NAME = "state"  # 已成功的基金存在 output/state/<資料站>/<基金ID>.json，重跑時跳過

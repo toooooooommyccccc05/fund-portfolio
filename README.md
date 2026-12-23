@@ -1,54 +1,97 @@
 # 貝萊德基金投資配置查詢
 
-這個 repo 會用 GitHub Actions **每週一早上 07:17（台灣時間）自動抓資料**，產生 Excel／CSV，並發布成一個網站，
-任何人打開網址就能下載最新版、瀏覽每檔基金的配置（本基金／參考指標／加減碼）與前十大持股，也能下載歷史版本。
+網站：https://toooooooommyccccc05.github.io/fund-portfolio/
 
-- 資料來源：BlackRock 香港站（有參考指標與加減碼）
-- 基金範圍：台灣有銷售的 A2 USD 級別（約 50 檔，可改）
+每週一早上約 7:17（台灣時間）自動抓 BlackRock 香港站，產生 Excel、CSV 與網頁：每檔基金的配置（本基金／參考指標／加減碼）與前十大持股。
+範圍是台灣有銷售的 A2 USD 級別，約 50 檔。
 
-## 第一次設定（約 3 分鐘）
+非貝萊德官方網站，不構成投資建議；請以 BlackRock 官方公布為準。
 
-1. 把這個資料夾推上 GitHub（新建一個 repo，例如 `blackrock-funds`）。
-2. repo 的 **Settings → Pages → Build and deployment → Source** 選 **GitHub Actions**。
-3. **Actions** 分頁 → 左邊選「更新基金資料」→ **Run workflow**。
-4. 跑完後網站在 `https://<你的帳號>.github.io/<repo 名稱>/`。
+## 交接急救手冊
 
-> 免費帳號的 GitHub Pages 需要 repo 是 **public**；private repo 要 GitHub Pro 以上。
+**平常不需要做任何事。** 有異常時會自動開一張 GitHub Issue「資料更新異常，需要處理」，恢復後自動關閉。
+網頁右上方的徽章也看得到：🟢 資料正常、🟡 沿用舊資料、🔴 已經超過 10 天沒更新。
 
-## 平常怎麼用
+**資料抓錯時不會蓋掉舊資料**，網站會維持上一版，所以不必急著處理。
 
-| 想做的事 | 做法 |
-|---|---|
-| 下載最新資料 | 打開網站，按「下載 Excel」或「下載 CSV（zip）」 |
-| 立刻更新一次 | Actions → 更新基金資料 → Run workflow（可填級別，例如 `all` 抓全部級別） |
-| 只改版面、不重抓 | 改 `tools/build_site.py` 推上來，「快速發布」會自動用現有資料重建網頁 |
-| 改自動更新頻率 | 改 `.github/workflows/update.yml` 的 `cron`（UTC 時間） |
-| 改抓取範圍、延遲 | 改 `config.py`（說明在檔案內） |
+### 第一步：重跑一次
 
-## 如果 GitHub Actions 被 BlackRock 擋下
+1. 打開本專案的 **Actions** 分頁
+2. 左邊點「**更新基金資料**」
+3. 右邊按 **Run workflow** → 再按綠色的 **Run workflow**
+4. 約 5 分鐘後，看 Issue 有沒有自動關閉
 
-BlackRock 網站有 Akamai 防機器人機制，雲端主機的 IP 有可能被擋。workflow 會先用 requests，被擋時自動改用
-Playwright（真的瀏覽器）再試一次；兩種都失敗、或成功檔數比上次少 20% 以上時，網站會**沿用上次成功的資料**。
+### 第二步：看到什麼、怎麼處理
 
-這時可以在自己電腦跑完再推上來，「快速發布」會自動重建網站：
+| Issue 寫的 | 代表什麼 | 怎麼處理 |
+|---|---|---|
+| 沒有抓到資料 | 被網站擋下、連不上，或基金清單換網址 | 隔天再跑。連續兩週都這樣，就照下面「在自己電腦跑」。電腦上也失敗，代表網址改了：改 `config.py` 的 `FUND_LIST_URLS` |
+| 成功檔數由 X 變成 Y、配置總筆數變少 | 基金下架，或頁面改版 | 到官網數一下。**真的變少**：Run workflow 時勾選「放行」。**沒有變少**：頁面改版，見第三步 |
+| 配置／參考指標／前十大持股變成空白 | 官網改了頁面結構 | 見第三步 |
+| 少了部分配置種類 | 官網拿掉某種配置，或改版 | 打開官網任一檔基金確認。官網真的拿掉了就放行，否則見第三步 |
+| 資料日期倒退 | 官網回傳舊資料 | 隔天再跑 |
+| 配置資料日超過 100 天 | 官網很久沒更新，或日期抓錯 | 打開官網比對日期 |
+| 這次更新沒有完成 | 程式中途停止，網站維持原樣 | 點 Issue 裡的執行紀錄，看第一個紅色 ✗。`pip`、`playwright`、`deploy` 多半重跑就好；`test_gate.py` 失敗代表程式被改壞，到檔案的 History 還原 |
+
+### 第三步：官網改版，需要改程式
+
+都在 `parse.py`，把 Issue 內容、下面對應的函式與任一檔基金的網址交給工程師或 AI 工具處理：
+
+| 壞掉的部分 | 函式 | 靠什麼找到資料 |
+|---|---|---|
+| 基金清單 | `parse_fund_list` | JSON 欄位名稱 |
+| 配置、參考指標、加減碼 | `parse_exposures` | 頁面內的 `var …DataTable = […]` |
+| 前十大持股 | `parse_top10_html` | `id="tabsTen-largest"` 的表格 |
+
+### 在自己電腦跑（GitHub 被官網擋下時）
 
 ```bash
 pip install -r requirements.txt
+```
+
+```bash
 python main.py --force --out output
+```
+
+```bash
 python tools/collect.py output data
-git add data && git commit -m "更新基金資料" && git push
 ```
 
-## 檔案結構
+再把 `data` 資料夾上傳到 GitHub，「快速發布」會自動重建網站。
+
+### 接手當天要做的 3 件事
+
+1. 到專案右上角按 **Watch → All Activity**，才會收到 Issue 的通知信。
+2. 編輯 `.github/workflows/update.yml`，把 `cron` 的分鐘改一下再存檔。GitHub 只會把排程失敗的信寄給**最後修改排程的人**。
+3. 手動跑一次「更新基金資料」，確認網頁徽章是綠色。
+
+專案移交到別的帳號後網址會變，要到 fund-query 專案的 `sources.yaml` 改 `portfolio_url`（右上角選單用）。
+
+## 常改的設定
+
+| 想改什麼 | 改哪裡 |
+|---|---|
+| 網址、抓取範圍、間隔、檢查門檻、歷史版本數 | `config.py`，每項都有中文說明 |
+| 更新時間 | `.github/workflows/update.yml` 的 `cron`（UTC，台灣時間減 8 小時） |
+| 網頁版面 | `tools/build_site.py` |
+| 套件版本 | `requirements.txt` |
+
+## 保護機制
+
+- **資料閘門：** 與上一次同範圍的資料相比，減少超過 10%、整批變空白或日期倒退，就不採用。
+- **個別基金缺資料：** 網頁用較早的版本補上並標示日期；Excel 維持當次抓到的內容。
+- **歷史版本：** 保留最近 26 次，隨時可下載。
+- **版本全部鎖定：** 套件、Python 3.12、Ubuntu 24.04。
+
+## 檔案
 
 ```
-main.py / fetch.py / parse.py / report.py / config.py   爬蟲（與原專案相同）
-tools/collect.py       把 output/ 的 Excel、CSV 整理進 data/（保留最近 26 次）
-tools/build_site.py    用 data/ 產生網站（docs/index.html）
-data/                  已發布的資料檔與 runs.json（版本紀錄）
-docs/                  GitHub Pages 網站內容（自動產生）
-.github/workflows/update.yml   更新基金資料：排程抓資料 → commit → 發布 GitHub Pages
-.github/workflows/publish.yml  快速發布：不抓資料，只重建網頁
+config.py                設定
+main.py fetch.py parse.py report.py   爬蟲
+tools/collect.py         資料閘門，把結果存進 data/
+tools/build_site.py      產生網頁
+tools/test_gate.py       用壞資料測試閘門，每次更新前自動執行
+alert.py                 異常時自動開 Issue，恢復後關閉
+data/                    歷史資料、runs.json（版本紀錄）、health.json（最近一次的異常）
+docs/                    網站內容（自動產生，不要手動改）
 ```
-
-非貝萊德官方網站，資料由程式自動整理，不構成投資建議；請以 BlackRock 官方公布為準。

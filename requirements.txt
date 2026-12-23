@@ -1,6 +1,18 @@
-requests>=2.28
-beautifulsoup4>=4.11
-pandas>=1.5
-openpyxl>=3.1
-# 只有被網站擋下、要用 --engine playwright 時才需要：
-# playwright>=1.40
+# 全部鎖定版本，避免自動升級後突然不相容。要升級時：改版本號 → 上傳 → 看「快速發布」是否成功，再手動跑一次「更新基金資料」
+requests==2.34.2
+beautifulsoup4==4.15.0
+pandas==3.1.2
+openpyxl==3.1.5
+playwright==1.66.1
+# 以下是上面套件自己用到的
+certifi==2026.11.20
+charset-normalizer==3.5.3
+et-xmlfile==2.0.0
+greenlet==3.5.6
+idna==3.22
+numpy==2.5.5
+python-dateutil==4.0.0
+soupsieve==4.1.6
+typing-extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.1

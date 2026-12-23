@@ -14,6 +14,9 @@ from pathlib import Path
 
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import config  # noqa: E402
+
 
 def _clean(v):
     if v is None or (isinstance(v, float) and math.isnan(v)):
@@ -30,8 +33,6 @@ def load_latest(data_dir: Path, run: dict) -> dict:
 
     out = []
     for _, f in funds.iterrows():
-        if f.get("抓取狀態") != "成功":
-            continue
         fid = f["基金ID"]
         blocks = {}
         for _, e in expo[expo["基金ID"] == fid].iterrows():
@@ -50,6 +51,31 @@ def load_latest(data_dir: Path, run: dict) -> dict:
                     "rows": [[r["名稱"], _clean(r["權重(%)"])] for _, r in t.iterrows()]},
         })
     return {"funds": out}
+
+
+def fill_from_older(data: dict, data_dir: Path, runs: list[dict]) -> int:
+    """個別基金這次沒抓到（或配置、參考指標、持股變空白）時，用最近 4 個同範圍的舊版本補上，並標示日期。回傳補了幾檔。"""
+    bench = lambda f: any(r[2] is not None for b in f["blocks"] for r in b["rows"])  # noqa: E731
+    gaps = lambda f: (not f["blocks"], not bench(f), not f["top"]["rows"])  # noqa: E731
+    todo, filled = [f for f in data["funds"] if any(gaps(f))], set()
+    same = [r for r in runs[1:] if r.get("classes", "A2 USD") == runs[0].get("classes", "A2 USD")]
+    for run in same[:4]:
+        if not todo:
+            break
+        old = {f["id"]: f for f in load_latest(data_dir, run)["funds"]}
+        for f in todo:
+            o = old.get(f["id"])
+            if not o:
+                continue
+            if (not f["blocks"] and o["blocks"]) or (not bench(f) and bench(o)):
+                f["blocks"], f["old"] = o["blocks"], run["date"]
+                filled.add(f["id"])
+            if not f["top"]["rows"] and o["top"]["rows"]:
+                f["top"], f["old"] = o["top"], run["date"]
+                filled.add(f["id"])
+        todo = [f for f in todo if any(gaps(f))]
+    data["funds"] = [f for f in data["funds"] if f["blocks"] or f["top"]["rows"]]
+    return len(filled)
 
 
 PAGE = """<!DOCTYPE html>
@@ -94,13 +120,14 @@ tr.d>td{border:1px solid #333;background:#f7f7f7;padding:12px}
 .dv td{padding:3px 8px;border-top:1px solid #e3e3e3;text-align:right}.dv td:first-child{text-align:left}
 .pos{color:var(--pos);font-weight:600}.neg{color:var(--neg);font-weight:600}
 .note{color:var(--sub);font-size:14px;margin:14px 0 0}
+.hd{text-align:right}@media(max-width:860px){.hd{text-align:left}}#badge{display:inline-block;margin-top:4px;padding:1px 10px;border-radius:99px;font-size:13px;font-weight:700;text-decoration:none;background:#1d6b3a;color:#fff}#badge.warn{background:#ffce00;color:#111}#badge.bad{background:#c8102e;color:#fff}.old{background:#fff3b0;color:#5c4300;border-radius:4px;padding:1px 6px}
 h2.s{font-size:19px;margin:36px 0 10px}
 #hist{border-collapse:collapse;font-size:15px}#hist td,#hist th{border-bottom:1px solid var(--line);padding:6px 14px 6px 0;text-align:left}
 @media(max-width:860px){.w{padding-inline:14px}#t{min-width:640px}input[type=search]{width:100%}}
 </style>
 </head>
 <body>
-<header><div class="w"><h1>貝萊德基金投資配置查詢</h1><p>資料更新 __RUN__，最新配置資料日 __ASOF__</p></div></header>
+<header><div class="w"><h1>貝萊德基金投資配置查詢</h1><div class="hd"><p>資料更新 __RUN__，最新配置資料日 __ASOF__</p><p><a id="badge" href="#note"></a></p></div></div></header>
 <div class="w">
 <div class="f">
   <div><span>資產類別</span><span id="cats"></span></div>
@@ -108,7 +135,7 @@ h2.s{font-size:19px;margin:36px 0 10px}
 </div>
 <div class="bar"><h2 id="cnt"></h2><div>__BUTTONS__</div></div>
 <div class="scroll"><table id="t"><thead><tr><th>資產類別</th><th>基金名稱</th><th>級別</th><th>基金ID</th><th>配置類型</th></tr></thead><tbody></tbody></table></div>
-<p class="note">點基金可展開各項配置（本基金／參考指標／加減碼，單位 %）與前十大持股。資料來源：BlackRock 香港站，基金範圍：台灣有銷售的 __SCOPE__。__FAILED__</p>
+<p class="note" id="note">__STATUS__點基金可展開各項配置（本基金／參考指標／加減碼，單位 %）與前十大持股。資料來源：BlackRock 香港站，基金範圍：台灣有銷售的 __SCOPE__。__FAILED__</p>
 
 <h2 class="s">歷史版本下載</h2>
 <table id="hist"><thead><tr><th>日期</th><th>成功</th><th>失敗</th><th>Excel</th><th>CSV</th></tr></thead><tbody>__HISTORY__</tbody></table>
@@ -116,6 +143,9 @@ h2.s{font-size:19px;margin:36px 0 10px}
 </div>
 <script>
 const DATA = __DATA__;
+// 狀態徽章：太久沒更新（紅）＞沿用舊資料（黃）＞正常（綠）；天數由瀏覽器計算，排程停掉也看得出來
+{ const s = DATA.status, age = s.run ? Math.floor((Date.now() - new Date(s.run.replace(' ','T') + ':00+08:00')) / 864e5) : 0, b = document.querySelector('#badge');
+  [b.className, b.textContent] = age >= s.max ? ['bad', `資料已 ${age} 天未更新`] : s.problem ? ['warn', '沿用上次的資料'] : DATA.funds.some(f => f.old) ? ['warn', '部分基金沿用舊資料'] : ['', '資料正常']; }
 const COLORS = {"股票":"#e8141b","固定收益":"#e2679a","多元資產":"#0d6b3b","貨幣市場":"#4a6fa5"};
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pct = v => v == null ? '-' : (+v).toFixed(2);
@@ -130,7 +160,7 @@ for (const c of cats){
   catBox.appendChild(b);
 }
 function detail(f){
-  let h = '<div class="grid">';
+  let h = (f.old ? `<p><span class="old">這次未取得完整資料，部分內容沿用 ${esc(f.old)} 的版本</span></p>` : '') + '<div class="grid">';
   for (const b of f.blocks){
     h += `<div class="dv"><h3>${esc(b.type)} <small>${esc(b.date||'')}</small></h3><table><tr><th>項目</th><th>本基金</th><th>參考指標</th><th>加減碼</th></tr>`;
     for (const r of b.rows) h += `<tr><td>${esc(r[0])}</td><td>${pct(r[1])}</td><td>${pct(r[2])}</td><td>${net(r[3])}</td></tr>`;
@@ -193,6 +223,9 @@ def main(data_dir: Path, site_dir: Path) -> int:
     if runs:
         latest = runs[0]
         data = load_latest(data_dir, latest)
+        filled = fill_from_older(data, data_dir, runs)
+        if filled:
+            print(f"{filled} 檔用較早的版本補上")
         buttons = (f'<a class="b dark" href="data/{e(latest["xlsx"])}" download>下載 Excel</a>'
                    + (f'<a class="b" href="data/{e(latest["csv_zip"])}" download>下載 CSV</a>' if latest.get("csv_zip") else ""))
         failed = f"本次有 {latest['funds_failed']} 檔抓取失敗，詳見 Excel 的 errors 工作表。" if latest.get("funds_failed") else ""
@@ -210,7 +243,12 @@ def main(data_dir: Path, site_dir: Path) -> int:
         data, failed, history, run, asof = {"funds": []}, "", "", "-", "-"
         buttons = '<span class="note">尚無資料，請到 Actions 執行一次。</span>'
 
-    page = (PAGE.replace("__SCOPE__", "A2 USD 級別")
+    health_file = data_dir / "health.json"
+    problems = json.loads(health_file.read_text("utf-8"))["problems"] if health_file.exists() else []
+    status = "".join(f'<span class="old">最近一次更新未採用：{e(p["why"])}</span><br>' for p in problems)
+    scope = runs[0].get("classes", "A2 USD") if runs else "A2 USD"
+    data["status"] = {"run": run if len(run) == 16 else "", "max": config.MAX_AGE_DAYS, "problem": bool(problems)}
+    page = (PAGE.replace("__SCOPE__", e("全部級別" if scope == "all" else f"{scope} 級別")).replace("__STATUS__", status)
             .replace("__RUN__", e(run)).replace("__ASOF__", e(str(asof))).replace("__FAILED__", e(failed))
             .replace("__BUTTONS__", buttons).replace("__HISTORY__", history)
             .replace("__DATA__", json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")))

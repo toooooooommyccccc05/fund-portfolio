@@ -8,11 +8,16 @@ on:
       classes:
         description: '級別篩選（例如 "A2 USD"；all = 全部級別）'
         default: "A2 USD"
+      accept:
+        description: "放行：已確認資料真的變少，這次照樣採用"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   pages: write
   id-token: write
+  issues: write                 # 異常時自動開 Issue
 
 concurrency:
   group: update
@@ -20,17 +25,17 @@ concurrency:
 
 jobs:
   update:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt playwright
+      - run: pip install -r requirements.txt
       - run: python -m playwright install --with-deps chromium
 
       - name: 抓資料
@@ -46,8 +51,13 @@ jobs:
           fi
           echo "爬蟲結束代碼 $code"     # 1 = 部分基金失敗，其餘照常發布
 
-      - name: 存進 data/（失敗或筆數大減時沿用上次資料）
-        run: python tools/collect.py output data || echo "::warning::這次資料不完整，網站沿用上次成功的版本"
+      - run: python tools/test_gate.py
+
+      - name: 資料閘門（不合格就沿用上次資料，並記錄原因）
+        env:
+          CLASSES: ${{ github.event.inputs.classes || 'A2 USD' }}
+          ACCEPT: ${{ inputs.accept }}
+        run: python tools/collect.py output data
 
       - run: python tools/build_site.py data docs
 
@@ -59,9 +69,14 @@ jobs:
           git diff --cached --quiet || git commit -m "更新基金資料"
           git pull --rebase
           git push
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: docs
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+      - name: 異常通知
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -u alert.py "${{ job.status }}"
