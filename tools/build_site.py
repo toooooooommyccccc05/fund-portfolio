@@ -188,18 +188,20 @@ function render(){
     .sort((a,b) => ((order.indexOf(a.asset)+99)%99 - (order.indexOf(b.asset)+99)%99) || String(a.name).localeCompare(String(b.name),'zh-Hant'));
   document.querySelector('#cnt').textContent = `${cat==='全部'?'全部基金':cat}　${list.length} 檔`;
   const tb = document.querySelector('#t tbody'); tb.innerHTML = '';
-  let i = 0;
+  let i = 0, cell;
   while (i < list.length){
     let j = i; while (j < list.length && list[j].asset === list[i].asset) j++;
     list.slice(i, j).forEach((f, k) => {
       const tr = document.createElement('tr'); tr.className = 'r';
       tr.innerHTML = (k===0 ? `<td class="cat" rowspan="${j-i}" style="background:${COLORS[f.asset]||'#666'}">${esc(f.asset||'其他')}</td>` : '') +
         `<td><span class="x"></span><span class="nm">${esc(f.name)}</span></td><td>${esc(f.cls)}</td><td>${esc(f.id)}</td><td style="color:var(--sub);font-size:14px">${esc(f.blocks.map(b=>b.type).join('、'))}</td>`;
+      if (k===0) cell = tr.querySelector('.cat');
+      const own = cell;  // 展開時類別格要跟著加高，否則同類別最後幾檔會往左錯位
       tr.onclick = () => {
         const nx = tr.nextElementSibling;
-        if (nx && nx.classList.contains('d')) { nx.remove(); tr.classList.remove('open'); return; }
+        if (nx && nx.classList.contains('d')) { nx.remove(); own.rowSpan--; tr.classList.remove('open'); return; }
         const d = document.createElement('tr'); d.className = 'd';
-        d.innerHTML = `<td colspan="4">${detail(f)}</td>`; tr.after(d); tr.classList.add('open');
+        d.innerHTML = `<td colspan="4">${detail(f)}</td>`; tr.after(d); own.rowSpan++; tr.classList.add('open');
       };
       tb.appendChild(tr);
     });
@@ -265,6 +267,9 @@ def main(data_dir: Path, site_dir: Path) -> int:
             .replace("__BUTTONS__", buttons).replace("__HISTORY__", history)
             .replace("__DATA__", json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")))
     (site_dir / "index.html").write_text(page, "utf-8")
+    # 給另一個網站監看用：太久沒更新時，由對方的「互相監看」開 Issue
+    checked = json.loads(health_file.read_text("utf-8"))["checked"] if health_file.exists() else run
+    (site_dir / "health.json").write_text(json.dumps({"checked": checked, "max_age_days": config.MAX_AGE_DAYS, "peer": config.QUERY_URL}) + "\n", "utf-8")
     print(f"網站已產生：{site_dir}/index.html（{len(data['funds'])} 檔基金、{len(runs)} 個版本）")
     return 0
 

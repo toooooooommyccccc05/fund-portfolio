@@ -44,6 +44,7 @@ USER_AGENT = (
 
 # 資料閘門與網頁：與上一次同範圍的資料相比，超過比例就不採用新資料，網站保留上一版並開 Issue 通知
 MAX_DROP_PERCENT = 10     # 基金檔數、配置總筆數減少，或配置／參考指標／持股變空白的基金，超過這個比例
+PEAK_DAYS = 90            # 檔數也跟最近這幾天的最高值比，防止每次少一點、慢慢變少
 MAX_AGE_DAYS = 10         # 超過幾天沒更新，網頁上方顯示紅色提醒（每週更新一次）
 QUERY_URL = "https://toooooooommyccccc05.github.io/fund-query/"  # 右上角選單的另一個網站
 KEEP_RUNS = 26            # 歷史版本保留幾次（每週一次，約半年）

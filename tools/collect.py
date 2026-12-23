@@ -43,7 +43,20 @@ def measure(xlsx: Path) -> dict:
             "date": max(dates, default=""), "usual": max(set(dates), key=dates.count) if dates else ""}
 
 
-def compare(new: dict, old: dict | None) -> tuple[list[str], list[str], list[str]]:
+def recent_peak(runs: list[dict], today: str) -> int:
+    """同範圍最近 PEAK_DAYS 天的最高成功檔數；只算到上次人工放行為止。runs 由新到舊。"""
+    since = f"{datetime.fromisoformat(today) - timedelta(days=config.PEAK_DAYS):%Y-%m-%d}"
+    peak = 0
+    for r in runs:
+        if r["date"] < since:
+            break
+        peak = max(peak, r["funds_ok"])
+        if r.get("accepted"):
+            break
+    return peak
+
+
+def compare(new: dict, old: dict | None, peak: int = 0) -> tuple[list[str], list[str], list[str]]:
     """回傳 (資料本身有問題, 與上次相差太多, 個別基金的提醒)。"""
     bad, jump, notes = [], [], []
     if not new["ok"]:
@@ -55,6 +68,8 @@ def compare(new: dict, old: dict | None) -> tuple[list[str], list[str], list[str
         limit = config.MAX_DROP_PERCENT / 100
         if len(new["ok"]) < (1 - limit) * len(old["ok"]):
             jump.append(f"成功檔數由 {len(old['ok'])} 變成 {len(new['ok'])}")
+        elif len(new["ok"]) < (1 - limit) * peak:
+            jump.append(f"成功檔數逐漸減少，由 {peak}（{config.PEAK_DAYS} 天內最高）變成 {len(new['ok'])}")
         both = new["ok"] & old["ok"]
         a, b = (sum(m["配置"].get(i, 0) for i in both) for m in (old, new))
         if b < (1 - limit) * a:
@@ -99,10 +114,12 @@ def main(out_dir: Path, data_dir: Path) -> int:
     stem = xlsx.stem                                   # blackrock_hk_20261218
     _, site, stamp = stem.split("_")
 
-    last = next((r for r in runs if r.get("classes", DEFAULT_CLASSES) == classes), None)  # 只跟同範圍的比
+    same = [r for r in runs if r.get("classes", DEFAULT_CLASSES) == classes]  # 只跟同範圍的比
+    last = same[0] if same else None
     new = measure(xlsx)
-    bad, jump, notes = compare(new, measure(data_dir / last["xlsx"]) if last else None)
-    if os.environ.get("ACCEPT") == "true":
+    bad, jump, notes = compare(new, measure(data_dir / last["xlsx"]) if last else None, recent_peak(same, f"{now:%Y-%m-%d}"))
+    accepted = os.environ.get("ACCEPT") == "true" and bool(jump)
+    if accepted:
         jump = []
     if bad or jump:
         return report(bad + jump)
@@ -127,6 +144,7 @@ def main(out_dir: Path, data_dir: Path) -> int:
         "classes": classes,
         "funds_ok": ok,
         "funds_failed": failed,
+        **({"accepted": True} if accepted else {}),
         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     })
     runs.sort(key=lambda r: r["xlsx"], reverse=True)

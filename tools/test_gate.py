@@ -67,6 +67,14 @@ def main():
     assert not attempt(drop("exposures"), accept="true")[0], "完全空白的資料不可放行"
     assert attempt(lambda x: None, runs_edit={"classes": "all", "funds_ok": 350})[0], "抓過其他範圍後，預設範圍仍應能更新"
 
+    slow = [{"date": d, "funds_ok": n} for d, n in (("2026-12-21", 46), ("2026-12-14", 48), ("2026-12-07", 50), ("2026-06-01", 90))]
+    assert collect.recent_peak(slow, "2026-12-28") == 50, "應取 90 天內的最高檔數"
+    slow[0]["accepted"] = True
+    assert collect.recent_peak(slow, "2026-12-28") == 46, "放行後應重新起算"
+    few = {"ok": set(ids[:44]), "failed": [], "names": {}, "date": "", "usual": "", **{k: {i: 1 for i in ids[:44]} for k in ("配置", "參考指標", "前十大持股", "配置種類")}}
+    prev = {**few, "ok": set(ids[:46])}
+    assert not collect.compare(few, prev, 46)[1] and "逐漸減少" in collect.compare(few, prev, 50)[1][0], "慢慢變少應擋下"
+
     has = [i for i in ids if (base["top10"]["基金ID"] == i).any()][:2]
     used, health, data = attempt(lambda x: (drop("top10", has)(x), drop("exposures", has)(x)))
     got = [f for f in data["funds"] if f["id"] in has]
