@@ -1,0 +1,6 @@
+requests>=2.28
+beautifulsoup4>=4.11
+pandas>=1.5
+openpyxl>=3.1
+# 只有被網站擋下、要用 --engine playwright 時才需要：
+# playwright>=1.40

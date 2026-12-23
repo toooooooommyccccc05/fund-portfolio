@@ -1,0 +1,67 @@
+name: 更新基金資料
+
+on:
+  schedule:
+    - cron: "17 23 * * 0"     # 台灣時間每週一 07:17（GitHub 可能延遲）；配置與持股每月更新，一週一次就夠
+  workflow_dispatch:            # 可在 Actions 頁手動執行
+    inputs:
+      classes:
+        description: '級別篩選（例如 "A2 USD"；all = 全部級別）'
+        default: "A2 USD"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt playwright
+      - run: python -m playwright install --with-deps chromium
+
+      - name: 抓資料
+        env:
+          CLASSES: ${{ github.event.inputs.classes || 'A2 USD' }}
+        run: |
+          set +e
+          python -u main.py --force --out output --classes "$CLASSES"; code=$?
+          # 2 = 基金清單就被擋：改用瀏覽器再試一次
+          if [ "$code" = "2" ]; then
+            echo "::warning::requests 被擋，改用 playwright 重試"
+            python -u main.py --force --out output --classes "$CLASSES" --engine playwright; code=$?
+          fi
+          echo "爬蟲結束代碼 $code"     # 1 = 部分基金失敗，其餘照常發布
+
+      - name: 存進 data/（失敗或筆數大減時沿用上次資料）
+        run: python tools/collect.py output data || echo "::warning::這次資料不完整，網站沿用上次成功的版本"
+
+      - run: python tools/build_site.py data docs
+
+      - name: 存回資料
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data docs
+          git diff --cached --quiet || git commit -m "更新基金資料"
+          git pull --rebase
+          git push
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy
+        uses: actions/deploy-pages@v4
