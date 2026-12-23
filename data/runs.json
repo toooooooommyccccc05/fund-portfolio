@@ -1,5 +1,14 @@
 [
  {
+  "date": "2026-12-23",
+  "site": "hk",
+  "xlsx": "blackrock_hk_20261223.xlsx",
+  "csv_zip": "blackrock_hk_20261223_csv.zip",
+  "funds_ok": 50,
+  "funds_failed": 0,
+  "updated_at": "2026-12-23T05:33:02+00:00"
+ },
+ {
   "date": "2026-12-07",
   "site": "hk",
   "xlsx": "blackrock_hk_20261207.xlsx",
