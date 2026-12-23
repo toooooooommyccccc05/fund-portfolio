@@ -71,6 +71,10 @@ python tools/collect.py output data
 
 專案移交到別的帳號後網址會變。右上角選單的連結要改兩處：本專案 `config.py` 的 `QUERY_URL`，以及 fund-query 專案 `sources.yaml` 的 `portfolio_url`。
 
+## 使用統計
+
+人數與用量和 fund-query 共用同一個統計服務，結果在[使用統計頁](https://toooooooommyccccc05.github.io/fund-query/stats.html)。不要這個功能時，把 `config.py` 的 `COUNTER_URL` 改成 `""`。
+
 ## 常改的設定
 
 | 想改什麼 | 改哪裡 |

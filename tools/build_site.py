@@ -132,9 +132,9 @@ h2.s{font-size:19px;margin:36px 0 10px}
 </style>
 </head>
 <body>
-<header><div class="w"><h1>貝萊德基金投資配置查詢</h1><div class="hd"><p>資料更新 __RUN__，最新配置資料日 __ASOF__</p><p><a id="badge" href="#note"></a></p></div>
+<header><div class="w"><h1>貝萊德基金投資配置查詢</h1><div class="hd"><p>資料更新 __RUN__，最新配置資料日 __ASOF__</p><p id="use" hidden></p><p><a id="badge" href="#note"></a></p></div>
 <details id="menu"><summary aria-label="選單" title="選單"><svg width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"><path d="M0 1.5h22M0 9h22M0 16.5h22" stroke="currentColor" stroke-width="3"/></svg></summary>
-<nav aria-label="切換網站"><a href="__QUERY_URL__">基金通路查詢<small>配息率、風險等級、下單代碼</small></a><a href="./" aria-current="page">投資配置查詢<small>貝萊德官網資料：配置、參考指標、前十大持股</small></a></nav></details></div></header>
+<nav aria-label="切換網站"><a href="__QUERY_URL__">基金通路查詢<small>配息率、風險等級、下單代碼</small></a><a href="./" aria-current="page">投資配置查詢<small>貝萊德官網資料：配置、參考指標、前十大持股</small></a><a href="__QUERY_URL__stats.html">使用統計<small>兩個網站的人數與用量</small></a></nav></details></div></header>
 <div class="w">
 <div class="f">
   <div><span>資產類別</span><span id="cats"></span></div>
@@ -146,6 +146,7 @@ h2.s{font-size:19px;margin:36px 0 10px}
 
 <h2 class="s">歷史版本下載</h2>
 <div class="scroll"><table id="hist"><thead><tr><th>日期</th><th>成功</th><th>失敗</th><th>Excel</th><th>CSV</th></tr></thead><tbody>__HISTORY__</tbody></table></div>
+<p class="note" id="usen" hidden>線上人數為最近約 2 分半內開著本頁的瀏覽器數，累計人數為不重複的瀏覽器數，同一瀏覽器隔 30 分鐘以上再使用則人次加 1。只記錄隨機編號、最後使用時間，以及各通路、基金與功能每天被點的總次數；不記錄是誰點的，也不記錄姓名、IP 或搜尋文字。<a href="__QUERY_URL__stats.html">看使用統計</a></p>
 <p class="note" style="margin-bottom:48px">非貝萊德官方網站，資料由程式自動整理，不構成投資建議；請以 BlackRock 官方公布為準。</p>
 </div>
 <script>
@@ -201,13 +202,25 @@ function render(){
         const nx = tr.nextElementSibling;
         if (nx && nx.classList.contains('d')) { nx.remove(); own.rowSpan--; tr.classList.remove('open'); return; }
         const d = document.createElement('tr'); d.className = 'd';
-        d.innerHTML = `<td colspan="4">${detail(f)}</td>`; tr.after(d); own.rowSpan++; tr.classList.add('open');
+        d.innerHTML = `<td colspan="4">${detail(f)}</td>`; tr.after(d); own.rowSpan++; tr.classList.add('open'); track('fund:' + f.id);
       };
       tb.appendChild(tr);
     });
     i = j;
   }
 }
+// 人數與用量回報：只送隨機編號、是否手機、各項目的點擊次數；兩個網站各有一份相同的，要改請一起改
+const usage=(url,site,show)=>{let id='',ev={},t0=0;if(!url)return()=>{};
+ try{id=localStorage.getItem('brfund-id');if(!/^[0-9a-f]{32}$/.test(id||'')){id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');localStorage.setItem('brfund-id',id)}}catch(e){id=''}
+ if(!id)return()=>{};
+ const body=()=>{const b=JSON.stringify({id,site,m:+matchMedia('(pointer:coarse)').matches,ev});ev={};return b};
+ const beat=async()=>{if(document.hidden||Date.now()-t0<55000)return;t0=Date.now();const sent={...ev};try{const r=await fetch(url,{method:'POST',body:body()});if(!r.ok)throw 0;show(await r.json())}catch(e){for(const k in sent)ev[k]=(ev[k]||0)+sent[k];show(null)}};
+ beat();setInterval(beat,60000);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(Object.keys(ev).length)navigator.sendBeacon(url,body())}else beat()});
+ return k=>{ev[k]=(ev[k]||0)+1}};
+const useBox = document.querySelector('#use'), useNote = document.querySelector('#usen');
+const track = usage(DATA.counter, 'portfolio', j => { if (j) useBox.textContent = `目前線上 ${j.online} 人・累計 ${j.total} 人・${j.visits} 人次`; useBox.hidden = useNote.hidden = !j; });
+document.querySelectorAll('.bar a[download]').forEach(a => a.addEventListener('click', () => track(a.href.endsWith('.zip') ? 'act:csv' : 'act:xlsx')));
 const menuBox = document.querySelector('#menu');
 // 選單：點外面或按 Esc 收起
 document.addEventListener('click',e=>{if(!menuBox.contains(e.target))menuBox.open=false});
@@ -260,6 +273,7 @@ def main(data_dir: Path, site_dir: Path) -> int:
     problems = json.loads(health_file.read_text("utf-8"))["problems"] if health_file.exists() else []
     status = "".join(f'<span class="old">最近一次更新未採用：{e(p["why"])}</span><br>' for p in problems)
     scope = runs[0].get("classes", "A2 USD") if runs else "A2 USD"
+    data["counter"] = config.COUNTER_URL
     data["status"] = {"run": run if len(run) == 16 else "", "max": config.MAX_AGE_DAYS, "problem": bool(problems)}
     page = (PAGE.replace("__QUERY_URL__", e(config.QUERY_URL))
             .replace("__SCOPE__", e("全部級別" if scope == "all" else f"{scope} 級別")).replace("__STATUS__", status)
@@ -267,6 +281,8 @@ def main(data_dir: Path, site_dir: Path) -> int:
             .replace("__BUTTONS__", buttons).replace("__HISTORY__", history)
             .replace("__DATA__", json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")))
     (site_dir / "index.html").write_text(page, "utf-8")
+    # 給使用統計頁（在 fund-query）把基金 ID 換成名稱
+    (site_dir / "funds.json").write_text(json.dumps({f["id"]: f["name"] for f in data["funds"]}, ensure_ascii=False) + "\n", "utf-8")
     # 給另一個網站監看用：太久沒更新時，由對方的「互相監看」開 Issue
     checked = json.loads(health_file.read_text("utf-8"))["checked"] if health_file.exists() else run
     (site_dir / "health.json").write_text(json.dumps({"checked": checked, "max_age_days": config.MAX_AGE_DAYS, "peer": config.QUERY_URL}) + "\n", "utf-8")

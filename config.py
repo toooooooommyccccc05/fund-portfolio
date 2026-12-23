@@ -47,6 +47,7 @@ MAX_DROP_PERCENT = 10     # 基金檔數、配置總筆數減少，或配置／�
 PEAK_DAYS = 90            # 檔數也跟最近這幾天的最高值比，防止每次少一點、慢慢變少
 MAX_AGE_DAYS = 10         # 超過幾天沒更新，網頁上方顯示紅色提醒（每週更新一次）
 QUERY_URL = "https://toooooooommyccccc05.github.io/fund-query/"  # 右上角選單的另一個網站
+COUNTER_URL = "https://fund-counter.howmanypeople.workers.dev"      # 人數與用量統計（與 fund-query 共用）；留空 "" = 關閉
 KEEP_RUNS = 26            # 歷史版本保留幾次（每週一次，約半年）
 
 # 輸出
