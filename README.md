@@ -65,7 +65,7 @@ python tools/collect.py output data
 2. 編輯 `.github/workflows/update.yml`，把 `cron` 的分鐘改一下再存檔。GitHub 只會把排程失敗的信寄給**最後修改排程的人**。
 3. 手動跑一次「更新基金資料」，確認網頁徽章是綠色。
 
-專案移交到別的帳號後網址會變，要到 fund-query 專案的 `sources.yaml` 改 `portfolio_url`（右上角選單用）。
+專案移交到別的帳號後網址會變。右上角選單的連結要改兩處：本專案 `config.py` 的 `QUERY_URL`，以及 fund-query 專案 `sources.yaml` 的 `portfolio_url`。
 
 ## 常改的設定
 

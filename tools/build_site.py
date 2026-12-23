@@ -120,6 +120,11 @@ tr.d>td{border:1px solid #333;background:#f7f7f7;padding:12px}
 .dv td{padding:3px 8px;border-top:1px solid #e3e3e3;text-align:right}.dv td:first-child{text-align:left}
 .pos{color:var(--pos);font-weight:600}.neg{color:var(--neg);font-weight:600}
 .note{color:var(--sub);font-size:14px;margin:14px 0 0}
+header .w{position:relative;padding-right:84px}#menu{position:absolute;right:20px;top:14px}
+#menu summary{list-style:none;cursor:pointer;width:44px;height:44px;display:grid;place-items:center;border-radius:6px;color:#fff}#menu summary::-webkit-details-marker{display:none}#menu summary:hover,#menu[open] summary{background:#333}
+#menu nav{position:absolute;right:0;top:50px;z-index:20;width:min(300px,calc(100vw - 28px));background:#fff;color:#111;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0004;overflow:hidden}
+#menu a{display:block;padding:12px 16px;color:#111;text-decoration:none;font-weight:700}#menu a+a{border-top:1px solid var(--line)}#menu a:hover{background:var(--soft)}#menu a[aria-current]{box-shadow:inset 5px 0 #ffce00}#menu small{display:block;color:var(--sub);font-weight:400;font-size:13px}
+@media(max-width:860px){#menu{right:14px;top:10px}header .w{padding-right:66px}}
 .hd{text-align:right}@media(max-width:860px){.hd{text-align:left}}#badge{display:inline-block;margin-top:4px;padding:1px 10px;border-radius:99px;font-size:13px;font-weight:700;text-decoration:none;background:#1d6b3a;color:#fff}#badge.warn{background:#ffce00;color:#111}#badge.bad{background:#c8102e;color:#fff}.old{background:#fff3b0;color:#5c4300;border-radius:4px;padding:1px 6px}
 h2.s{font-size:19px;margin:36px 0 10px}
 #hist{border-collapse:collapse;font-size:15px}#hist td,#hist th{border-bottom:1px solid var(--line);padding:6px 14px 6px 0;text-align:left}
@@ -127,7 +132,9 @@ h2.s{font-size:19px;margin:36px 0 10px}
 </style>
 </head>
 <body>
-<header><div class="w"><h1>貝萊德基金投資配置查詢</h1><div class="hd"><p>資料更新 __RUN__，最新配置資料日 __ASOF__</p><p><a id="badge" href="#note"></a></p></div></div></header>
+<header><div class="w"><h1>貝萊德基金投資配置查詢</h1><div class="hd"><p>資料更新 __RUN__，最新配置資料日 __ASOF__</p><p><a id="badge" href="#note"></a></p></div>
+<details id="menu"><summary aria-label="選單" title="選單"><svg width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"><path d="M0 1.5h22M0 9h22M0 16.5h22" stroke="currentColor" stroke-width="3"/></svg></summary>
+<nav aria-label="切換網站"><a href="__QUERY_URL__">基金通路查詢<small>配息率、風險等級、下單代碼</small></a><a href="./" aria-current="page">投資配置查詢<small>貝萊德官網資料：配置、參考指標、前十大持股</small></a></nav></details></div></header>
 <div class="w">
 <div class="f">
   <div><span>資產類別</span><span id="cats"></span></div>
@@ -138,7 +145,7 @@ h2.s{font-size:19px;margin:36px 0 10px}
 <p class="note" id="note">__STATUS__點基金可展開各項配置（本基金／參考指標／加減碼，單位 %）與前十大持股。資料來源：BlackRock 香港站，基金範圍：台灣有銷售的 __SCOPE__。__FAILED__</p>
 
 <h2 class="s">歷史版本下載</h2>
-<table id="hist"><thead><tr><th>日期</th><th>成功</th><th>失敗</th><th>Excel</th><th>CSV</th></tr></thead><tbody>__HISTORY__</tbody></table>
+<div class="scroll"><table id="hist"><thead><tr><th>日期</th><th>成功</th><th>失敗</th><th>Excel</th><th>CSV</th></tr></thead><tbody>__HISTORY__</tbody></table></div>
 <p class="note" style="margin-bottom:48px">非貝萊德官方網站，資料由程式自動整理，不構成投資建議；請以 BlackRock 官方公布為準。</p>
 </div>
 <script>
@@ -199,6 +206,10 @@ function render(){
     i = j;
   }
 }
+const menuBox = document.querySelector('#menu');
+// 選單：點外面或按 Esc 收起
+document.addEventListener('click',e=>{if(!menuBox.contains(e.target))menuBox.open=false});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menuBox.open){menuBox.open=false;menuBox.querySelector('summary').focus()}});
 document.querySelector('#q').oninput = render;
 render();
 </script>
@@ -248,7 +259,8 @@ def main(data_dir: Path, site_dir: Path) -> int:
     status = "".join(f'<span class="old">最近一次更新未採用：{e(p["why"])}</span><br>' for p in problems)
     scope = runs[0].get("classes", "A2 USD") if runs else "A2 USD"
     data["status"] = {"run": run if len(run) == 16 else "", "max": config.MAX_AGE_DAYS, "problem": bool(problems)}
-    page = (PAGE.replace("__SCOPE__", e("全部級別" if scope == "all" else f"{scope} 級別")).replace("__STATUS__", status)
+    page = (PAGE.replace("__QUERY_URL__", e(config.QUERY_URL))
+            .replace("__SCOPE__", e("全部級別" if scope == "all" else f"{scope} 級別")).replace("__STATUS__", status)
             .replace("__RUN__", e(run)).replace("__ASOF__", e(str(asof))).replace("__FAILED__", e(failed))
             .replace("__BUTTONS__", buttons).replace("__HISTORY__", history)
             .replace("__DATA__", json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/")))
