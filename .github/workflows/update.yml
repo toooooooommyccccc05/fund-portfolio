@@ -32,6 +32,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}   # 排隊等候時別人可能已存回新資料，一律拿最新版，避免存檔衝突
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
